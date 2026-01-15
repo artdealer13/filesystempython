@@ -50,12 +50,22 @@ def find_duplicates(directory_path):
     Returns:
         dict: словарь {хеш: [список путей к файлам]}
     """
+    # Директории для игнорирования
+    ignore_dirs = {'.git', '.venv', 'venv', 'env', '__pycache__', '.idea', '.vscode', 'node_modules', '.pytest_cache', 'backups'}
+    
     # Сначала группируем по размеру (эффективнее)
     files_by_size = defaultdict(list)
     
     print("Шаг 1: Группировка файлов по размеру...")
     for root, dirs, files in os.walk(directory_path):
+        # Фильтруем директории для игнорирования
+        dirs[:] = [d for d in dirs if d not in ignore_dirs and not d.startswith('.')]
+        
         for file in files:
+            # Пропускаем скрытые файлы и служебные
+            if file.startswith('.') or file.endswith(('.pyc', '.pyo', '.pyd')):
+                continue
+                
             file_path = os.path.join(root, file)
             try:
                 file_size = os.path.getsize(file_path)

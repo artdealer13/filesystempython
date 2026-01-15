@@ -5,7 +5,44 @@
 """
 
 import os
+import argparse
 from collections import defaultdict
+
+
+# Директории и файлы, которые нужно игнорировать
+IGNORE_DIRS = {'.git', '.venv', 'venv', 'env', '__pycache__', '.idea', '.vscode', 'node_modules', '.pytest_cache'}
+IGNORE_PATTERNS = {'.pyc', '.pyo', '.pyd'}
+
+
+def should_ignore(path, name):
+    """
+    Проверяет, нужно ли игнорировать файл или директорию
+    
+    Args:
+        path: полный путь
+        name: имя файла/директории
+        
+    Returns:
+        bool: True если нужно игнорировать
+    """
+    # Игнорируем скрытые файлы и директории (начинающиеся с .)
+    if name.startswith('.') and name not in ['.', '..']:
+        # Но не игнорируем .txt и другие нормальные файлы
+        if os.path.isfile(path) and '.' in name:
+            return False
+        return True
+    
+    # Игнорируем служебные директории
+    if os.path.isdir(path) and name in IGNORE_DIRS:
+        return True
+    
+    # Игнорируем файлы с определенными расширениями
+    if os.path.isfile(path):
+        _, ext = os.path.splitext(name)
+        if ext in IGNORE_PATTERNS:
+            return True
+    
+    return False
 
 
 def format_size(size_bytes):
@@ -42,14 +79,21 @@ def analyze_directory(directory_path):
     
     try:
         for root, dirs, files in os.walk(directory_path):
+            # Фильтруем директории для игнорирования
+            dirs[:] = [d for d in dirs if not should_ignore(os.path.join(root, d), d)]
+            
             # Подсчитываем директории
             total_dirs += len(dirs)
             
             # Обрабатываем файлы
             for file in files:
-                total_files += 1
-                
                 file_path = os.path.join(root, file)
+                
+                # Пропускаем игнорируемые файлы
+                if should_ignore(file_path, file):
+                    continue
+                
+                total_files += 1
                 
                 try:
                     # Получаем размер файла
@@ -62,9 +106,11 @@ def analyze_directory(directory_path):
                     ext = ext.lower() if ext else "(без расширения)"
                     extensions_dict[ext] += 1
                     
-                except (OSError, PermissionError) as e:
+                except (OSError, PermissionError):
                     # Пропускаем файлы, к которым нет доступа
-                    print(f"Предупреждение: не удалось получить доступ к файлу {file_path}: {str(e)}")
+                    continue
+                except Exception:
+                    # Пропускаем другие ошибки
                     continue
                     
     except (OSError, PermissionError) as e:
@@ -143,19 +189,30 @@ def print_statistics(directory_path, total_files, total_dirs, top_files, extensi
 
 def main():
     """Главная функция программы"""
-    print("Файловый инспектор")
-    print("Анализирует директорию и выводит статистику о файлах и папках\n")
+    parser = argparse.ArgumentParser(
+        description='Анализирует директорию и выводит статистику о файлах и папках',
+        formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        'directory',
+        nargs='?',
+        default=None,
+        help='Путь к директории для анализа (по умолчанию: текущая директория)'
+    )
+    
+    args = parser.parse_args()
     
     # Получаем путь к директории
-    directory_path = input("Введите путь к директории для анализа: ").strip()
+    if args.directory:
+        directory_path = args.directory
+    else:
+        directory_path = input("Введите путь к директории для анализа (Enter для текущей): ").strip()
+        if not directory_path:
+            directory_path = os.getcwd()
+            print(f"Используется текущая директория: {directory_path}")
     
     # Убираем кавычки, если пользователь их ввел
     directory_path = directory_path.strip('"').strip("'")
-    
-    # Если путь пустой, используем текущую директорию
-    if not directory_path:
-        directory_path = os.getcwd()
-        print(f"Используется текущая директория: {directory_path}")
     
     # Преобразуем в абсолютный путь
     directory_path = os.path.abspath(os.path.expanduser(directory_path))
